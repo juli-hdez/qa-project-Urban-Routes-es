@@ -46,11 +46,12 @@ class UrbanRoutesPage:
 
     # Botón grande para avanzar tras poner las direcciones
     order_button = (By.XPATH, "//button[contains(text(), 'Pedir un taxi')]")
+
     # Tarjeta de la tarifa Comfort
     comfort_tariff_card = (By.XPATH, "//div[contains(text(), 'Comfort')]")
-
-    # Localizador para el botón o tarjeta de la tarifa Comfort
-    comfort_tariff_button = (By.XPATH, "//div[contains(text(), 'Comfort')]")
+    # Elemento que confirma la tarifa activa (se usa para validar la selección)
+    comfort_tariff_active = (By.XPATH,
+                             "//div[contains(text(), 'Comfort')]/parent::div[contains(@class, 't-state-active')]")
 
     payment_method_button = (By.CLASS_NAME, "pp-text")  # El botón que dice 'Método de pago'
     add_card_button = (By.XPATH, "//div[contains(text(), 'Agregar tarjeta')]")
@@ -58,6 +59,8 @@ class UrbanRoutesPage:
     card_cvv_input = (By.NAME, "code")  # Campo CVV (id="code" clase="card-input")
     link_card_button = (By.XPATH, "//button[contains(text(), 'Enlace')]")
     close_payment_modal_button = (By.XPATH, "//div[@class='payment-picker modal']//button[@class='close-button']")
+    # Elemento que representa la tarjeta añadida en la lista para verificarla
+    card_added_checkbox = (By.XPATH, "//label[contains(text(), 'Tarjeta')]/preceding-sibling::input")
 
     comment_field = (By.ID, "comment")
 
@@ -75,8 +78,7 @@ class UrbanRoutesPage:
     order_header_modal = (By.CLASS_NAME, "order-header")
 
     # El contenedor que muestra el coche asignado o el estado del viaje terminado
-    driver_info_container = (By.CLASS_NAME,
-                             "order-button")
+    driver_info_container = (By.CLASS_NAME, "order-button")
 
     def __init__(self, driver):
         self.driver = driver
@@ -87,6 +89,7 @@ class UrbanRoutesPage:
     def set_to(self, to_address):
         self.driver.find_element(*self.to_field).send_keys(to_address)
 
+    # Paso 4:
     def set_route(self, from_address, to_address):
         self.set_from(from_address)
         self.set_to(to_address)
@@ -108,13 +111,6 @@ class UrbanRoutesPage:
             expected_conditions.element_to_be_clickable(self.comfort_tariff_card)
         )
         self.driver.find_element(*self.comfort_tariff_card).click()
-
-    def click_comfort_tariff(self):
-        # Esperamos a que el botón de la tarifa sea visible antes de hacer clic
-        WebDriverWait(self.driver, 10).until(
-            expected_conditions.visibility_of_element_located(self.comfort_tariff_button)
-        )
-        self.driver.find_element(*self.comfort_tariff_button).click()
 
     def open_phone_modal(self):
         self.driver.find_element(*self.phone_field_button).click()
@@ -152,7 +148,7 @@ class UrbanRoutesPage:
         )
         self.driver.find_element(*self.card_number_input).send_keys(card_number)
 
-        # Ingresamos el CVV y luego presionamos TAB para perder el enfoque
+        # Ingresamos el CVV y luego presionamos TAB
         cvv_field = self.driver.find_element(*self.card_cvv_input)
         cvv_field.send_keys(cvv)
         cvv_field.send_keys(Keys.TAB)
@@ -196,7 +192,6 @@ class UrbanRoutesPage:
         self.driver.find_element(*self.final_order_button).click()
 
     def is_order_modal_displayed(self) -> bool:
-        # Espera que aparezca el modal de búsqueda para validar que se abrió
         WebDriverWait(self.driver, 10).until(
             expected_conditions.visibility_of_element_located(self.order_header_modal)
         )
@@ -207,21 +202,21 @@ class UrbanRoutesPage:
             expected_conditions.visibility_of_element_located(self.driver_info_container)
         )
 
-class TestUrbanRoutes:
 
+class TestUrbanRoutes:
     driver = None
 
     @classmethod
     def setup_class(cls):
-        # Configuramos EdgeOptions para poder capturar el código de confirmación de teléfono
-        from selenium.webdriver.edge.options import Options as EdgeOptions
-        options = EdgeOptions()
+        # Paso 5
+        from selenium.webdriver.chrome.options import Options
+        options = Options()
         options.set_capability("goog:loggingPrefs", {'performance': 'ALL'})
 
-        # Iniciamos el navegador Microsoft Edge
-        cls.driver = webdriver.Edge(options=options)
-        cls.driver.maximize_window()  # Tip extra: Maximiza la ventana para ver todo claro
+        cls.driver = webdriver.Chrome(options=options)
+        cls.driver.maximize_window()
 
+    # 1. Configurar dirección
     def test_set_route(self):
         self.driver.get(data.urban_routes_url)
         routes_page = UrbanRoutesPage(self.driver)
@@ -231,66 +226,123 @@ class TestUrbanRoutes:
         assert routes_page.get_from() == address_from
         assert routes_page.get_to() == address_to
 
+    # 2. Seleccionar tarifa Comfort (independiente)
     def test_select_comfort_tariff(self):
+        self.driver.get(data.urban_routes_url)
         routes_page = UrbanRoutesPage(self.driver)
+        routes_page.set_route(data.address_from, data.address_to)
         routes_page.click_order_button()
         routes_page.select_comfort_tariff()
-        # Verificar si la tarifa se seleccionó
+        # Assert: Validamos que la clase activa de Comfort esté presente
+        assert self.driver.find_element(*routes_page.comfort_tariff_active).is_displayed()
 
-    def test_select_comfort_tariff(self):
+    # 3. Rellenar el teléfono (independiente)
+    def test_set_phone(self):
+        self.driver.get(data.urban_routes_url)
         routes_page = UrbanRoutesPage(self.driver)
-        routes_page.click_comfort_tariff()
-        # Verificar que la tarifa cambió a Comfort
+        routes_page.set_route(data.address_from, data.address_to)
+        routes_page.click_order_button()
+        routes_page.select_comfort_tariff()
 
-    def test_fill_phone_number(self):
-        routes_page = UrbanRoutesPage(self.driver)
         routes_page.open_phone_modal()
-
-        # Número de teléfono de prueba
-        phone_number = "+1234567890"
-        routes_page.enter_phone_number(phone_number)
+        routes_page.enter_phone_number(data.phone_number)
         routes_page.click_next_phone()
 
-        # Obtenemos el código
         code = retrieve_phone_code(self.driver)
         routes_page.enter_confirmation_code(code)
         routes_page.click_confirm_phone()
 
+        # Assert: Validar que el valor mostrado coincida con el teléfono registrado
+        assert self.driver.find_element(*routes_page.phone_field_button).text == data.phone_number
+
+    # 4. Agregar una tarjeta de crédito
     def test_add_credit_card(self):
+        self.driver.get(data.urban_routes_url)
         routes_page = UrbanRoutesPage(self.driver)
+        routes_page.set_route(data.address_from, data.address_to)
+        routes_page.click_order_button()
+        routes_page.select_comfort_tariff()
+
         routes_page.open_payment_modal()
         routes_page.click_add_card()
-
-        # Datos TC
-        routes_page.enter_card_details("1234 5678 9101 1121", "111")
+        routes_page.enter_card_details(data.card_number, data.card_code)
         routes_page.click_link_card()
+
+        # Assert: Verificar que la tarjeta de crédito quedó marcada como seleccionada
+        assert self.driver.find_element(*routes_page.card_added_checkbox).is_selected()
         routes_page.close_payment_modal()
 
-    def test_comment_for_driver(self):
+    # 5. Mensaje para el conductor
+    def test_set_message_for_driver(self):
+        self.driver.get(data.urban_routes_url)
         routes_page = UrbanRoutesPage(self.driver)
-        comment = "Traiga cambio de 100, por favor"
-        routes_page.enter_comment_for_driver(comment)
-        assert routes_page.driver.find_element(*routes_page.comment_field).get_property('value') == comment
+        routes_page.set_route(data.address_from, data.address_to)
+        routes_page.click_order_button()
+        routes_page.select_comfort_tariff()
 
-    def test_order_blanket_and_tissues(self):
+        routes_page.enter_comment_for_driver(data.message_for_driver)
+        assert routes_page.driver.find_element(*routes_page.comment_field).get_property(
+            'value') == data.message_for_driver
+
+    # 6. Pedir manta y pañuelos
+    def test_order_blanket_and_handkerchiefs(self):
+        self.driver.get(data.urban_routes_url)
         routes_page = UrbanRoutesPage(self.driver)
+        routes_page.set_route(data.address_from, data.address_to)
+        routes_page.click_order_button()
+        routes_page.select_comfort_tariff()
+
         routes_page.toggle_blanket_and_tissues()
         assert routes_page.is_blanket_and_tissues_selected() is True
 
-    def test_add_two_ice_creams(self):
+    # 7. Pedir helados
+    def test_order_ice_cream(self):
+        self.driver.get(data.urban_routes_url)
         routes_page = UrbanRoutesPage(self.driver)
+        routes_page.set_route(data.address_from, data.address_to)
+        routes_page.click_order_button()
+        routes_page.select_comfort_tariff()
+
         routes_page.add_ice_cream(2)
         assert routes_page.get_ice_cream_count() == "2"
 
-    def test_submit_car_order(self):
+    # 8. Buscar un taxi
+    def test_order_taxi(self):
+        self.driver.get(data.urban_routes_url)
         routes_page = UrbanRoutesPage(self.driver)
+        routes_page.set_route(data.address_from, data.address_to)
+        routes_page.click_order_button()
+        routes_page.select_comfort_tariff()
+
+        # Flujo indispensable para poder pedir el taxi
+        routes_page.open_phone_modal()
+        routes_page.enter_phone_number(data.phone_number)
+        routes_page.click_next_phone()
+        code = retrieve_phone_code(self.driver)
+        routes_page.enter_confirmation_code(code)
+        routes_page.click_confirm_phone()
+
         routes_page.click_final_order_button()
         assert routes_page.is_order_modal_displayed() is True
 
-    def test_wait_for_driver(self):
+    # 9. Esperar información del conductor
+    def test_driver_info_appears(self):
+        self.driver.get(data.urban_routes_url)
         routes_page = UrbanRoutesPage(self.driver)
-        routes_page.wait_for_driver_assignment()
+        routes_page.set_route(data.address_from, data.address_to)
+        routes_page.click_order_button()
+        routes_page.select_comfort_tariff()
 
+        routes_page.open_phone_modal()
+        routes_page.enter_phone_number(data.phone_number)
+        routes_page.click_next_phone()
+        code = retrieve_phone_code(self.driver)
+        routes_page.enter_confirmation_code(code)
+        routes_page.click_confirm_phone()
+
+        routes_page.click_final_order_button()
+        routes_page.wait_for_driver_assignment()
+        assert self.driver.find_element(*routes_page.driver_info_container).is_displayed()
 
     @classmethod
     def teardown_class(cls):
