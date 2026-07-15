@@ -1,6 +1,6 @@
 # Proyecto de Automatización de Pruebas - Urban Routes
 
-**Estudiante:** Julia Hernández
+**Estudiante:** Juliana Hernández
 **Sprint:** 9
 
 ## 🚀 Descripción del Proyecto
